@@ -33,10 +33,10 @@ const DonationHeader = () => {
                         <i className="fas fa-user font-weight-bold"></i>
                         Profile
                     </Link>
-                    <Link to="/sign-out" className="header-link" onClick={handleSignOut}>
+                    <button type="button" className="header-link btn btn-link p-0" onClick={handleSignOut}>
                         <i className="fas fa-sign-out-alt"></i>
                         Sign Out
-                    </Link>
+                    </button>
                 </div>
             </div>
         </header>

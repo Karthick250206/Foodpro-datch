@@ -8,7 +8,7 @@ const containerStyle = {
 
 const center = {
     lat: 24.8607,
-    lng: 67.0011, // Coordinates for Karachi
+    lng: 67.0011,
 };
 
 const GoogleMaps = ({ selectedLocationLat, selectedLocationLng }) => {

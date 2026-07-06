@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { getDatabase, ref, push, set, onValue } from 'firebase/database';
 import { getAuth, onAuthStateChanged } from 'firebase/auth';
 import DonationHeader from "./DonationHeader"
@@ -19,10 +20,13 @@ const RequestListing = ({ dashboardView, handleLocationClick }) => {
         foodWeight: '',
         pickupDateTime: '',
     });
+    const [locationCoords, setLocationCoords] = useState({ lan: '', lng: '' });
     const [tableData, setTableData] = useState([]);
     const [userId, setUserId] = useState(null);
     const [userRole, setUserRole] = useState(null);
+    const [profileLoading, setProfileLoading] = useState(true);
     const [currentLocation, setCurrentLocation] = useState(null);
+    const location = useLocation();
 
     useEffect(() => {
         const db = getDatabase();
@@ -53,24 +57,39 @@ const RequestListing = ({ dashboardView, handleLocationClick }) => {
         const unsubscribe = onAuthStateChanged(auth, (user) => {
             if (user) {
                 setUserId(user.uid);
+                setProfileLoading(true);
                 const db = getDatabase();
                 const userRef = ref(db, `users/${user.uid}`);
                 onValue(userRef, (snapshot) => {
                     const userData = snapshot.val();
                     console.log(userData);
-                    if (userData && userData.account_type) {
-                        setUserRole(userData.account_type);
-                        setUserName(capitalizeFirstLetter(userData.first_name));
+                    if (userData) {
+                        if (userData.account_type) {
+                            setUserRole(userData.account_type.toLowerCase().trim());
+                        }
+                        if (userData.first_name) {
+                            setUserName(capitalizeFirstLetter(userData.first_name));
+                        }
+                    } else {
+                        setUserRole(null);
                     }
+                    setProfileLoading(false);
                 });
             } else {
                 setUserId(null);
                 setUserRole(null);
+                setProfileLoading(false);
             }
         });
 
         return () => unsubscribe();
     }, []);
+
+    useEffect(() => {
+        if (!dashboardView && !profileLoading && userRole === 'donor') {
+            setShowForm(true);
+        }
+    }, [dashboardView, userRole, profileLoading]);
 
     function capitalizeFirstLetter(str) {
         return str.charAt(0).toUpperCase() + str.slice(1);
@@ -149,14 +168,14 @@ const RequestListing = ({ dashboardView, handleLocationClick }) => {
 
     const handleInputChange = (e) => {
         const { name, value } = e.target;
-        setFormData({ ...formData, [name]: value });
 
         if (name === 'location') {
-            const [lan, lng] = value.split(',').map(coord => coord.trim());
             setFormData(prevData => ({
                 ...prevData,
-                location: { lan, lng },
+                location: value,
             }));
+            const [lan, lng] = value.split(',').map(coord => coord.trim());
+            setLocationCoords({ lan, lng });
             setCurrentLocation({ lan, lng });
             console.log(lan, lng);
         } else {
@@ -177,36 +196,80 @@ const RequestListing = ({ dashboardView, handleLocationClick }) => {
 
     const handleFormSubmit = async (e) => {
         e.preventDefault();
+        console.log('handleFormSubmit called', { formData, locationCoords, userRole, userId });
 
-        const db = getDatabase();
-        const requestsRef = ref(db, 'donationRequests');
+        if (userRole !== 'donor') {
+            alert('Only donor accounts can submit donations. Please update your profile to donor.');
+            return;
+        }
 
-        // Add the new data to the 'requests' node in Firebase
-        const newRequestRef = push(requestsRef);
-        const currentTime = new Date();
-        set(newRequestRef, {
-            ...formData,
-            userId: userId,
-            userRole: userRole,
-            donatedBy: userId,
-            deliveredBy: "",
-            receivedBy: "",
-            status: "deliver",
-            time: currentTime.toISOString(),
-        });
+        // Ensure location coordinates are available; try to parse from the entered location string if needed
+        let lan = locationCoords.lan;
+        let lng = locationCoords.lng;
+        if ((!lan || !lng) && formData.location) {
+            const parts = formData.location.split(',').map(p => p.trim()).filter(Boolean);
+            if (parts.length === 2) {
+                lan = parts[0];
+                lng = parts[1];
+            }
+        }
 
-        // Reset the form data and hide the form
-        setFormData({
-            title: '',
-            description: '',
-            location: '',
-            expirationDate: '',
-            foodType: '',
-            foodQuantity: '',
-            foodWeight: '',
-            pickupDateTime: '',
-        });
-        setShowForm(false);
+        if (!lan || !lng) {
+            alert('Please enter a valid location in latitude, longitude format (e.g. 12.3456, 78.9012).');
+            return;
+        }
+
+        // Normalize pickupDateTime: accept 'DD-MM-YYYY HH:MM' or 'YYYY-MM-DDTHH:MM'
+        let pickupDateTime = formData.pickupDateTime;
+        if (pickupDateTime) {
+            const ddmmyyyyRegex = /^(\d{2})-(\d{2})-(\d{4})\s+(\d{2}):(\d{2})$/; // e.g. 25-02-2026 06:32
+            const match = pickupDateTime.match(ddmmyyyyRegex);
+            if (match) {
+                const [, dd, mm, yyyy, hh, min] = match;
+                // convert to YYYY-MM-DDTHH:MM
+                pickupDateTime = `${yyyy}-${mm}-${dd}T${hh}:${min}`;
+            }
+        }
+
+        try {
+            const db = getDatabase();
+            const requestsRef = ref(db, 'donationRequests');
+            const newRequestRef = push(requestsRef);
+            const currentTime = new Date();
+
+            await set(newRequestRef, {
+                ...formData,
+                pickupDateTime: pickupDateTime,
+                location: {
+                    lan,
+                    lng,
+                },
+                userId: userId,
+                userRole: userRole,
+                donatedBy: userId,
+                deliveredBy: "",
+                receivedBy: "",
+                status: "deliver",
+                time: currentTime.toISOString(),
+            });
+
+            alert('Donation added successfully. Thank you for donating!');
+            setFormData({
+                title: '',
+                description: '',
+                location: '',
+                expirationDate: '',
+                foodType: '',
+                foodQuantity: '',
+                foodWeight: '',
+                pickupDateTime: '',
+            });
+            setLocationCoords({ lan: '', lng: '' });
+            setShowForm(false);
+        } catch (error) {
+            console.error('Error adding donation:', error);
+            alert('Donation submission failed. Please try again.');
+        }
     };
 
     const columnsForDashboard = [
@@ -235,6 +298,27 @@ const RequestListing = ({ dashboardView, handleLocationClick }) => {
         <div className="container-fluid pb-3">
             <div className="row">
                 {!dashboardView && <DonationHeader />}
+                {!dashboardView && (
+                    <div className="donation-page-cta p-3">
+                        {userId ? (
+                            profileLoading ? (
+                                <div className="alert alert-secondary">Checking your profile...</div>
+                            ) : userRole === "donor" ? (
+                                <button className="btn btn-primary mb-3" onClick={() => setShowForm(true)}>
+                                    Donate Food Now
+                                </button>
+                            ) : (
+                                <div className="alert alert-info">
+                                    Only donor accounts can post food donations. Please <Link to="/personal-info">complete or update your profile</Link> as a donor.
+                                </div>
+                            )
+                        ) : (
+                            <div className="alert alert-warning">
+                                <span>Please <Link to="/login">login</Link> or <Link to="/register">register</Link> to donate food.</span>
+                            </div>
+                        )}
+                    </div>
+                )}
                 <div className={'col-md-12 pt-3'}>
                     {dashboardView && (
                         <h5 className="title mb-3 text-secondary" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -338,18 +422,20 @@ const RequestListing = ({ dashboardView, handleLocationClick }) => {
                                         <input
                                             type="text"
                                             name="location"
-                                            placeholder="Enter latitude and longitude"
+                                            placeholder="Enter latitude, longitude e.g. 12.3456, 78.9012"
                                             value={formData.location}
                                             onChange={handleInputChange}
                                             className='form-control'
                                             required
                                         />
+                                        <small className="text-muted">Enter GPS coordinates in the format lat,lng so volunteers can find pickup location.</small>
                                     </div>
                                     <div className="col-md-6">
                                         <label htmlFor="inputTime" className="form-label">Pickup Date & Time</label>
                                         <input
-                                            type="datetime-local"
+                                            type="text"
                                             name="pickupDateTime"
+                                            placeholder="YYYY-MM-DDTHH:MM or DD-MM-YYYY HH:MM"
                                             value={formData.pickupDateTime}
                                             onChange={handleInputChange}
                                             className='form-control'
@@ -401,7 +487,11 @@ const RequestListing = ({ dashboardView, handleLocationClick }) => {
                                         <td style={{ width: "50px" }}>{index + 1}</td>
                                         {displayedColumns.map(column => (
                                             <td key={column} style={{ width: "216px" }}>
-                                                {data[column]}
+                                                {column === 'location'
+                                                    ? data.location
+                                                        ? `${data.location.lan}, ${data.location.lng}`
+                                                        : ''
+                                                    : data[column]}
                                             </td>
                                         ))}
                                         <td style={{ width: "216px" }}>

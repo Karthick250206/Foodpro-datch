@@ -1,7 +1,8 @@
 
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { getAuth, signInWithPopup, GoogleAuthProvider, createUserWithEmailAndPassword } from "firebase/auth";
+import { getDatabase, ref, get } from 'firebase/database';
 import "../css/login.css";
 
 const Register = () => {
@@ -12,6 +13,8 @@ const Register = () => {
     });
     const [error, setError] = useState("");
     const navigate = useNavigate();
+    const location = useLocation();
+    const from = location.state?.from || '/personal-info';
 
     const handleInputChange = (e) => {
         const { name, value } = e.target;
@@ -20,6 +23,10 @@ const Register = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (formData.password !== formData.confirmPassword) {
+            setError("Passwords do not match.");
+            return;
+        }
         const auth = getAuth();
         const email = formData.email;
         const password = formData.password;
@@ -29,40 +36,38 @@ const Register = () => {
                 const user = userCredential.user;
                 console.log(user);
                 window.localStorage.setItem("user", JSON.stringify(user));
-                navigate("/personal-info")
+                navigate('/personal-info', { state: { from } });
             })
             .catch((err) => {
                 console.log(err.code);
                 console.log(err.message);
+                setError(err.message);
             });
 
     };
 
-    const loginWithGoogle = () => {
+    const loginWithGoogle = async () => {
         const auth = getAuth();
         const provider = new GoogleAuthProvider();
-        signInWithPopup(auth, provider)
-            .then((result) => {
-                const credential = GoogleAuthProvider.credentialFromResult(result);
-                const token = credential.accessToken;
-                // The signed-in user info.
-                const user = result.user;
-                window.localStorage.setItem("user", JSON.stringify(user));
-                navigate('/dashboard');
-                console.log(user);
-            })
-            .catch((error) => {
-                const errorCode = error.code;
-                const errorMessage = error.message;
-                // The email of the user's account used.
-                const email = error.customData.email;
-                // The AuthCredential type that was used.
-                const credential = GoogleAuthProvider.credentialFromError(error);
-            });
+        try {
+            const result = await signInWithPopup(auth, provider);
+            const user = result.user;
+            window.localStorage.setItem("user", JSON.stringify(user));
+            console.log(user);
+            const dbRef = ref(getDatabase(), `users/${user.uid}`);
+            const snapshot = await get(dbRef);
+            if (snapshot.exists()) {
+                navigate(from);
+            } else {
+                navigate('/personal-info', { state: { from } });
+            }
+        } catch (error) {
+            console.error(error);
+        }
     };
 
     const switchToLogin = () => {
-        navigate("/login");
+        navigate("/login", { state: { from } });
     };
 
     return (

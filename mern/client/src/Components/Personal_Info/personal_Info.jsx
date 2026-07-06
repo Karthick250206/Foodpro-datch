@@ -1,9 +1,11 @@
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { getDatabase, ref, set } from "firebase/database";
 import '../css/personal_Info.css';
 
 export default function PersonalInfo() {
     const navigate = useNavigate();
+    const location = useLocation();
+    const from = location.state?.from || '/dashboard';
 
     function writeUserData(userId, f_name, l_name, address, phone, gender, accType) {
         const db = getDatabase();
@@ -41,7 +43,7 @@ export default function PersonalInfo() {
                 formData.gender,
                 formData.accType,
             );
-            navigate('/dashboard');
+            navigate(from);
         } catch (error) {
             console.log(error);
         }

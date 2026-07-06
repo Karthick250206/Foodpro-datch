@@ -1,6 +1,7 @@
 import { getAuth, onAuthStateChanged, signOut } from 'firebase/auth';
 import { getDatabase, ref, onValue } from 'firebase/database';
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { brandLogo } from "../../assets";
 import MainLine from "./mainLine";
 import "../../App.css"
@@ -20,7 +21,11 @@ export default function header({ id }) {
                     console.log(userData);
                     console.log("header");
                     if (userData && userData.first_name) {
-                        setUserRole(userData.account_type);
+                        if (userData.account_type) {
+                            setUserRole(userData.account_type.toLowerCase().trim());
+                        } else {
+                            setUserRole(null);
+                        }
                     }
                 });
             }
@@ -43,25 +48,25 @@ export default function header({ id }) {
     return (
         <section className="Navheader" id={id}>
             <nav>
-                <a href="/" className="logo-link">
+                <Link to="/" className="logo-link">
                     <img
                         src={brandLogo}
                         alt="logo"
                         style={{ transition: 'transform 0.3s ease-in-out' }}
                         className="logo-image"
                     />
-                </a>
+                </Link>
 
                 <div className="nav-links" id="navlink">
                     <ul>
-                        <li><a href="/">HOME</a></li>
-                        <li><a href="/dashboard">DASHBOARD</a></li>
-                        <li><a href="/about">ABOUT US</a></li>
-                        <li><a href="/contact">CONTACT US</a></li>
+                        <li><Link to="/">HOME</Link></li>
+                        <li><Link to="/dashboard">DASHBOARD</Link></li>
+                        <li><Link to="/about">ABOUT US</Link></li>
+                        <li><Link to="/contact">CONTACT US</Link></li>
                         {user ? (
                             <button className="logInBtn" onClick={handleLogout}>Log Out</button>
                         ) : (
-                            <a href="/login" className="logInBtn">Log In</a>
+                            <Link to="/login" className="logInBtn">Log In</Link>
                         )}
                     </ul>
                 </div>

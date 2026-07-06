@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { getAuth, signInWithPopup, GoogleAuthProvider, signInWithEmailAndPassword, AuthErrorCodes } from "firebase/auth";
 import { getDatabase, ref, child, get } from 'firebase/database';
 import "../css/login.css";
@@ -12,6 +12,8 @@ const Login = () => {
   });
   const [error, setError] = useState("");
   const navigate = useNavigate();
+  const location = useLocation();
+  const from = location.state?.from || '/dashboard';
 
   const loginWithGoogle = async () => {
     const auth = getAuth();
@@ -28,10 +30,10 @@ const Login = () => {
 
       if (snapshot.exists()) {
         console.log(snapshot.val());
-        navigate("/dashboard");
+        navigate(from);
       } else {
         console.log("No data available");
-        navigate("/personal-info");
+        navigate("/personal-info", { state: { from } });
       }
     } catch (error) {
       console.error("Error during Google login:", error);
@@ -51,33 +53,34 @@ const Login = () => {
     const email = formData.email;
     const password = formData.password;
 
-    signInWithEmailAndPassword(auth, email, password)
-      .then((userCredential) => {
-        // Signed in 
-        const user = userCredential.user;
-        if (user.password !== password) {
-          console.log("User not found. Redirecting to register route...");
-        }
-        window.localStorage.setItem("user", JSON.stringify(user));
-        navigate("/dashboard");
-      })
-      .catch((err) => {
-        if (
-          err.code === AuthErrorCodes.INVALID_PASSWORD ||
-          err.code === AuthErrorCodes.USER_DELETED
-        ) {
-          setError("The email address or password is incorrect");
-          navigate("/register");
-        } else {
-          console.log(err.code);
-          alert(err.code);
-        }
-      });
+    try {
+      const userCredential = await signInWithEmailAndPassword(auth, email, password);
+      const user = userCredential.user;
+      window.localStorage.setItem("user", JSON.stringify(user));
+
+      const dbRef = ref(getDatabase(), `users/${user.uid}`);
+      const snapshot = await get(dbRef);
+
+      if (snapshot.exists()) {
+        navigate(from);
+      } else {
+        navigate('/personal-info', { state: { from } });
+      }
+    } catch (err) {
+      if (
+        err.code === AuthErrorCodes.INVALID_PASSWORD ||
+        err.code === AuthErrorCodes.USER_DELETED
+      ) {
+        setError("The email address or password is incorrect");
+      } else {
+        console.log(err.code);
+        alert(err.code);
+      }
+    }
   };
 
-
   const switchToSignup = () => {
-    navigate("/register");
+    navigate("/register", { state: { from } });
   };
 
   return (
